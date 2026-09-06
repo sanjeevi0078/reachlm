@@ -1,0 +1,47 @@
+{
+  "name": "reachlm",
+  "displayName": "ReachLM",
+  "description": "Confidence-calibrated, human-adjudicated vulnerability reachability review.",
+  "version": "0.1.0",
+  "publisher": "reachlm",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "reachlm.scan",
+        "title": "ReachLM: Scan Workspace for Reachable Vulnerabilities"
+      },
+      {
+        "command": "reachlm.openFindings",
+        "title": "ReachLM: Open Findings JSON"
+      }
+    ],
+    "configuration": {
+      "title": "ReachLM",
+      "properties": {
+        "reachlm.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Python interpreter used to run the reachlm engine."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --external:vscode --outfile=dist/extension.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.20.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

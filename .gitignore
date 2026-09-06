@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.sqlite
+*.sqlite3
+.pytest_cache/
+.coverage
+*.egg-info/
+
+# Node / VS Code extension
+extension/node_modules/
+extension/dist/
+
+# Per-benchmark-case isolated venvs (rebuilt by the eval harness)
+benchmarks/*/.venv/
+
+# Local secrets / editor cruft
+.env
+.DS_Store
+.claude/

@@ -1,0 +1,31 @@
+[case]
+name = "jinja2_dynamic_reachable"
+taxonomy = "unresolved-but-reachable"
+python = "3.9"
+expected_reachable = true
+poc_url = "https://nvd.nist.gov/vuln/detail/CVE-2019-10906"
+
+[package]
+name = "Jinja2"
+version = "2.10"
+constraints = ["markupsafe<2.0"]
+
+[advisory]
+cve = "CVE-2019-10906"
+osv_id = "GHSA-462w-v97r-4m45"
+affected_symbols = []
+
+[sink]
+symbol = "jinja2.Template"
+source_module = "jinja2"
+
+[exploit]
+epss = 0.08
+in_kev = false
+cvss_score = 8.6
+
+[static]
+entrypoints = ["dispatch"]
+
+[trigger]
+module = "trigger"

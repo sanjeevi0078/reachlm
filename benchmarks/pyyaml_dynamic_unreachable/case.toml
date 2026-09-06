@@ -1,0 +1,32 @@
+[case]
+name = "pyyaml_dynamic_unreachable"
+taxonomy = "unresolved-but-unreachable"
+# Real CVE for the vulnerability; the reachability scenario (the dispatcher) is
+# constructed to produce the unresolved->unreachable shape.
+reachability_scenario = "synthetic"
+expected_reachable = false
+poc_url = "https://nvd.nist.gov/vuln/detail/CVE-2020-1747"
+
+[package]
+name = "PyYAML"
+version = "5.3.1"
+
+[advisory]
+cve = "CVE-2020-1747"
+osv_id = "GHSA-6757-jp84-gxfx"
+affected_symbols = ["yaml.load"]
+
+[sink]
+symbol = "yaml.load"
+source_module = "yaml"
+
+[exploit]
+epss = 0.05
+in_kev = false
+cvss_score = 9.8
+
+[static]
+entrypoints = ["dispatch"]
+
+[trigger]
+module = "trigger"

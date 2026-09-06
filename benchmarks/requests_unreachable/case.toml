@@ -1,0 +1,31 @@
+[case]
+name = "requests_unreachable"
+taxonomy = "unreachable-dead"
+python = "3.9"
+expected_reachable = false
+poc_url = "https://nvd.nist.gov/vuln/detail/CVE-2018-18074"
+
+[package]
+name = "requests"
+version = "2.19.1"
+constraints = ["urllib3<1.24", "chardet<3.1.0", "idna<2.8"]
+
+[advisory]
+cve = "CVE-2018-18074"
+osv_id = "GHSA-x84v-xcm2-53pg"
+affected_symbols = []
+
+[sink]
+symbol = "requests.get"
+source_module = "requests"
+
+[exploit]
+epss = 0.005
+in_kev = false
+cvss_score = 9.8
+
+[static]
+entrypoints = ["handle"]
+
+[trigger]
+module = "trigger"

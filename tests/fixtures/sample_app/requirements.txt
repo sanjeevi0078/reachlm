@@ -1,0 +1,10 @@
+# Fixture dependency set for ReachLM — deliberately mixed:
+#   PyYAML 5.3.1  -> CVE actively exploited / KEV-listed in our test feed
+#   Jinja2 2.10   -> moderate EPSS, range-only advisory (module-level sink)
+#   requests 2.19.1 -> quiet/low-EPSS advisory, not KEV
+# Plus an unpinned dep that ingestion must skip (no exact version to query).
+
+PyYAML==5.3.1
+Jinja2==2.10
+requests==2.19.1  # used only in an unreachable helper (for later phases)
+click>=8.0
