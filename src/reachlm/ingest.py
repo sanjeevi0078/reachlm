@@ -75,13 +75,15 @@ def scan_repo(
     client: Optional[httpx.Client] = None,
     static: bool = True,
     tier2_client=None,
+    extra_entrypoints: Optional[list[str]] = None,
+    include_test_docs: bool = False,
 ) -> list[Finding]:
     """End-to-end scan: discover manifests, parse, ingest, classify reachability.
 
     Looks for requirements*.txt and poetry.lock at the repo root. A live
     `httpx.Client` and on-disk cache are created unless injected (tests inject).
-    When `static` is set (default), Tier-1 reachability is computed and each
-    finding's `tier1` is populated. If `tier2_client` (an LLMClient) is given,
+    When `static` is set (default), Tier-1 two-graph reachability is computed and
+    each finding's `tier1` is populated. If `tier2_client` (an LLMClient) is given,
     findings the static layer left `unresolved` are adjudicated by Tier 2.
     """
     config = config or Config()
@@ -114,7 +116,11 @@ def scan_repo(
     if (static or tier2_client is not None) and findings:
         from reachlm.static import StaticAnalyzer
 
-        analyzer = StaticAnalyzer(repo_path)
+        analyzer = StaticAnalyzer(
+            repo_path,
+            extra_entrypoints=extra_entrypoints,
+            include_test_docs=include_test_docs,
+        )
         analyzer.annotate(findings)
         if tier2_client is not None:
             from reachlm.llm import Tier2Adjudicator

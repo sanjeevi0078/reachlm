@@ -26,15 +26,33 @@ def scan(
     repo: str = typer.Argument(..., help="Path to the repository to scan."),
     cache: str = typer.Option(".reachlm_cache.sqlite", help="Cache file path."),
     json_out: bool = typer.Option(False, "--json", help="Emit findings as JSON."),
+    entry: list[str] = typer.Option(
+        [],
+        "--entry",
+        help="Entry point as module:function (repeatable).",
+    ),
+    include_tests: bool = typer.Option(
+        False,
+        "--include-tests",
+        "--include-test-docs",
+        help="Include test and docs folders when detecting entry points.",
+    ),
 ) -> None:
-    """Phase-1 scan: parse dependencies and ingest known-CVE findings."""
-    findings = scan_repo(repo, config=Config(), cache_path=cache)
+    """Scan dependencies and adjudicate static/over-approximate reachability."""
+    findings = scan_repo(
+        repo,
+        config=Config(),
+        cache_path=cache,
+        extra_entrypoints=entry or None,
+        include_test_docs=include_tests,
+    )
     if json_out:
         # Stable contract consumed by the VS Code extension.
         from reachlm.scoring import build_report
 
         payload = {
             "version": 1,
+            "scope_note": "Calls happening inside third-party packages are outside the analysis.",
             "findings": [
                 {**f.model_dump(mode="json"), "key": f.key} for f in findings
             ],
@@ -47,6 +65,7 @@ def scan(
 
     report = build_report(findings)
     typer.echo(report.summary_line())
+    typer.echo("Scope: calls happening inside third-party packages are outside static analysis.")
 
     def _line(f) -> str:
         ers = f"ERS={f.ers:.1f}" if f.ers is not None else "ERS=?"
