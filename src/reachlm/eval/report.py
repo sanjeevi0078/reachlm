@@ -53,8 +53,18 @@ def render_report(result: "BenchmarkResult") -> str:
         if m is None:
             continue
         inc = f"{m.incomplete}" if m.incomplete else "—"
+        prec_str = (
+            f"{m.precision:.2f} ({m.tp}/{m.tp + m.fp}, N={m.raw_total})"
+            if m.precision is not None
+            else "n/a"
+        )
+        rec_str = (
+            f"{m.recall:.2f} ({m.tp}/{m.tp + m.fn})"
+            if m.recall is not None
+            else "n/a"
+        )
         lines.append(
-            f"| {_BASELINE_LABEL[key]} | {_num(m.precision)} | {_num(m.recall)} | "
+            f"| {_BASELINE_LABEL[key]} | {prec_str} | {rec_str} | "
             f"{_pct(m.alert_reduction)} | {m.kept}/{m.raw_total} | {inc} |"
         )
     lines.append("")
@@ -75,8 +85,13 @@ def render_report(result: "BenchmarkResult") -> str:
         if m is None:
             continue
         dismissed = m.fn + m.tn
+        fn_str = (
+            f"{100 * m.fn_rate_unreachable:.0f}% ({m.fn}/{dismissed}, N={m.raw_total})"
+            if m.fn_rate_unreachable is not None
+            else "n/a"
+        )
         lines.append(
-            f"| {_BASELINE_LABEL[key]} | {_pct(m.fn_rate_unreachable)} | "
+            f"| {_BASELINE_LABEL[key]} | {fn_str} | "
             f"{m.fn}/{dismissed} |"
         )
     lines.append("")

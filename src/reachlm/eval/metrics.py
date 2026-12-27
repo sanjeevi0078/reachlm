@@ -38,7 +38,9 @@ class BaselineMetrics:
     @property
     def alert_reduction(self) -> Optional[float]:
         # vs baseline 1 (raw): fraction of the original alert flood removed.
-        if not self.raw_total:
+        # Unscorable when no findings were scored (all incomplete).
+        scored = self.tp + self.fp + self.fn + self.tn
+        if not self.raw_total or scored == 0:
             return None
         return 1.0 - self.kept / self.raw_total
 
