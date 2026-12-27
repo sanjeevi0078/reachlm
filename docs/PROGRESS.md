@@ -80,7 +80,8 @@ Because Phase 1 now dismisses `pyyaml_dynamic_unreachable` via module-scoped `ge
    - Added `docs/CORRECTIONS.md` documenting Preprint v1 (`10.5281/zenodo.24749720`) root causes and fixes.
    - Updated `README.md` to lead Evaluation with the 209-program synthetic corpus (`964ee5c` `144/175` vs current `0/175` and `34/34` DEAD; `1/20` miss on the last 20 unseen programs prior to Part A fix; explicit caveat that synthetic corpus is not a real-world error rate), followed by the `N=4` demo table with `LLM-only` alert reduction `n/a`.
    - Added `.github/workflows/ci.yml` running offline `pytest -vv --tb=short` across Python `3.10` and `3.13` with no API keys.
-4. **Verification across Python 3.10 & Python 3.13 (post-all-edits on branch `phase1-honest-static`):**
-   - Python **3.13.12** (`pytest -vv --tb=short`, 361 collected): **`360 passed, 1 skipped, 1 warning`** (`tests/test_llm.py::test_live_anthropic_call` skipped without API key).
-   - Python **3.10.17** (`pytest -vv --tb=short`, 361 collected): **`360 passed, 1 skipped, 1 warning`**.
-   - Real repos (`timed_out=False`): `cookiecutter` (`yaml.load` -> `unreachable`, `requests.put` -> `unreachable`, `yaml.safe_load` -> `reachable`, `requests.get` -> `reachable`), `httpie` (`yaml.load` -> `unreachable`), `mkdocs` (`yaml.load` -> `unresolved`, `yaml.unsafe_load` -> `unresolved`).
+4. **Round 5, A1 benchmark fixes, A3 README updates, & Python 3.10/3.13 verification (`6a2b837`, `d2f54b5`):**
+   - `A1`: Updated `benchmarks/pyyaml_reachable/case.toml` (`in_kev = false`, `epss = 0.0469`, `epss_date = "2026-12-26"`), rewrote `benchmarks/jinja2_dynamic_reachable` to target `jinja2.sandbox.SandboxedEnvironment` exercising `str.format_map` (confirmed dynamically via `probe.py` in Python 3.9 venv: `reachable=true, sink_hits=1, sink_source_covered=true`), audited all 4 cases against OSV/FIRST/CISA, and updated `docs/CORRECTIONS.md` marking every defect `fixed in <commit>` or `still open`.
+   - `A2`: Added stdlib base-class public method candidate rule to `SafetyNet` (`6a2b837`); `tests/test_no_false_dismissal_round5.py` passes **12/12** (`0/10` LIVE misses, `2/2` DEAD dismissed), `tests/test_adversarial_corpus.py` passes **209/209**, and `cookiecutter`/`httpie`/`mkdocs` keep their verdicts.
+   - `A3`: Updated README tagline to `"Vulnerability reachability for Python that says when it does not know."` and added the 4/10 round-5 + "New patterns may still be missed" caveat (`d2f54b5`).
+   - Verified post-commit across Python **3.13.12** and Python **3.10.17** (`373 passed, 1 skipped`).
