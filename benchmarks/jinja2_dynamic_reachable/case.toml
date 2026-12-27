@@ -16,8 +16,8 @@ osv_id = "GHSA-462w-v97r-4m45"
 affected_symbols = []
 
 [sink]
-symbol = "jinja2.Template"
-source_module = "jinja2"
+symbol = "jinja2.sandbox.SandboxedEnvironment"
+source_module = "jinja2.sandbox"
 
 [exploit]
 epss = 0.08

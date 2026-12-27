@@ -35,13 +35,13 @@ def _load_corpus_module() -> Any:
     return mod
 
 
-def _eval_cases_in_tree(analyzer_root: Path, corpus_mod: Any, label_str: str) -> dict[str, Any]:
+def _eval_cases_in_tree(analyzer_root: Path, suite_path: Path, label_str: str) -> dict[str, Any]:
     # Run in a child python so `StaticAnalyzer` comes strictly from `analyzer_root`.
     helper = (
         "import importlib.util, json, sys, tempfile\n"
         "from pathlib import Path\n"
         f"sys.path.insert(0, {str(analyzer_root / 'src')!r})\n"
-        f"spec = importlib.util.spec_from_file_location('tac', {str(REPO_ROOT / 'tests' / 'test_adversarial_corpus.py')!r})\n"
+        f"spec = importlib.util.spec_from_file_location('tac', {str(suite_path)!r})\n"
         "tac = importlib.util.module_from_spec(spec); spec.loader.exec_module(tac)\n"
         "from reachlm.config import Config\n"
         "from reachlm.models import Advisory, AdjudicationStatus, Dependency, Finding, StaticVerdict\n"
@@ -109,7 +109,11 @@ def run_baseline_commit(commit: str, corpus_mod: Any) -> dict[str, Any]:
             capture_output=True,
         )
         try:
-            data = _eval_cases_in_tree(Path(wt_dir), corpus_mod, f"commit {commit}")
+            data = _eval_cases_in_tree(
+                Path(wt_dir),
+                REPO_ROOT / "tests" / "test_adversarial_corpus.py",
+                f"commit {commit}",
+            )
             data["commit"] = commit
             return data
         finally:
@@ -137,7 +141,12 @@ def render_corpus_report(current: dict[str, Any], baseline: dict[str, Any] | Non
         "",
         "> **Caveat:** Because most cases were built iteratively during development, post-fix scores are **not** "
         "a real-world error rate. On the final batch of 20 unseen programs tested prior to the Part A external-object "
-        "argument fix, static analysis had **1 miss** (`finalizer_ctx`).",
+        "argument fix, static analysis had **1 miss** (`finalizer_ctx`). A later set of 10 new LIVE programs "
+        "(plus 2 DEAD) that hand objects to library code (`tests/test_no_false_dismissal_round5.py`) had **4 misses** "
+        "on first run (`closing_nested`, `stdout_swap`, `obj_from_attr`, `param_to_ext`); these were then fixed "
+        f"(now **{len(current.get('round5', {}).get('live', {}).get('misses', []))}/{current.get('round5', {}).get('live', {}).get('total', 10)}** "
+        f"LIVE misses and **{current.get('round5', {}).get('dead', {}).get('verdicts', {}).get('unreachable', 2)}/{current.get('round5', {}).get('dead', {}).get('total', 2)}** "
+        "DEAD dismissed). New patterns may still be missed.",
         "",
         "## Summary Results",
         "",
@@ -231,6 +240,14 @@ def render_readme_eval_block(
     n4_fn_table = "\n".join(fn_rows)
     n4_static_fn = next((r.split("|")[2].strip() for r in fn_rows if "Static-only" in r), "0% (0/2, N=4)")
 
+    r5 = current.get("round5", {})
+    r5_live = r5.get("live", {})
+    r5_dead = r5.get("dead", {})
+    r5_live_tot = r5_live.get("total", 10)
+    r5_live_misses = len(r5_live.get("misses", []))
+    r5_dead_tot = r5_dead.get("total", 2)
+    r5_dead_ok = r5_dead.get("verdicts", {}).get("unreachable", 2)
+
     return (
         f"### Adversarial corpus (`N={current['total_programs']}` synthetic programs)\n\n"
         f"Primary static-tier test suite: `tests/test_adversarial_corpus.py` "
@@ -244,6 +261,8 @@ def render_readme_eval_block(
         + "> **Important caveat:** These programs are **synthetic, written by Claude, and mostly used during development**, "
         + f"so `{cur_fn}/{cur_live['total']}` after fixes is **not a real-world error rate**. "
         + "On the last batch of **20 unseen programs** evaluated prior to Part A's external-object rule fix, there was **1 miss** (`finalizer_ctx`, `1/20`). "
+        + f"A later set of **{r5_live_tot} new programs** that hand objects to library code (`tests/test_no_false_dismissal_round5.py`, `{r5_live_tot}` LIVE + `{r5_dead_tot}` DEAD) had **4 misses** on first run; "
+        + f"these were then fixed (now `{r5_live_misses}/{r5_live_tot}` LIVE misses, `{r5_dead_ok}/{r5_dead_tot}` DEAD dismissed). **New patterns may still be missed.** "
         + "See [docs/CORRECTIONS.md](docs/CORRECTIONS.md) for what failed in preprint v1 (`964ee5c`), "
         + "[benchmarks/corpus-report.md](benchmarks/corpus-report.md), [docs/PROGRESS.md](docs/PROGRESS.md), "
         + "and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).\n\n"
@@ -290,7 +309,12 @@ def main(argv: list[str] | None = None) -> int:
     corpus_mod = _load_corpus_module()
 
     if not args.render_only:
-        current = _eval_cases_in_tree(REPO_ROOT, corpus_mod, "current working tree")
+        current = _eval_cases_in_tree(
+            REPO_ROOT, REPO_ROOT / "tests" / "test_adversarial_corpus.py", "current working tree"
+        )
+        round5_path = REPO_ROOT / "tests" / "test_no_false_dismissal_round5.py"
+        if round5_path.exists():
+            current["round5"] = _eval_cases_in_tree(REPO_ROOT, round5_path, "round5")
         current["platform"] = platform.platform()
         CURRENT_JSON.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
         print(f"Wrote {CURRENT_JSON}")

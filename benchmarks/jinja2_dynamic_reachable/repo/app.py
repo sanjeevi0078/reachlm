@@ -1,14 +1,14 @@
-"""Unresolved-but-reachable case: the vulnerable jinja2 sink is reached ONLY via
-dynamic dispatch (dict-of-callables + getattr), which static analysis cannot
-resolve. The benign trigger drives the dispatcher and the sink genuinely runs.
+"""Unresolved-but-reachable case: the vulnerable jinja2.sandbox sink is reached
+ONLY via dynamic dispatch (dict-of-callables + getattr), which static analysis
+cannot resolve. The benign trigger drives the dispatcher and the sink genuinely runs.
 
-Late binding (`jinja2.Template`, not `from jinja2 import Template`) so the
-ground-truth wrapper observes the call.
+Late binding (`jinja2.sandbox.SandboxedEnvironment`, not `from jinja2.sandbox
+import SandboxedEnvironment`) so the ground-truth wrapper observes the call.
 """
 
 import sys
 
-import jinja2
+import jinja2.sandbox
 
 
 def dispatch(name, data):
@@ -18,7 +18,10 @@ def dispatch(name, data):
 
 
 def render_report(data):
-    return jinja2.Template("Hello {{ name }}").render(name=data)  # vulnerable sink
+    env = jinja2.sandbox.SandboxedEnvironment()
+    return env.from_string("{{ 'Hello {user}'.format_map(ctx) }}").render(
+        ctx={"user": data}
+    )
 
 
 HANDLERS = {"report": render_report}

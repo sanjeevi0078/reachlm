@@ -2,7 +2,7 @@
 
 # ReachLM
 
-### False-negative-averse, human-adjudicated vulnerability reachability for Python
+### Vulnerability reachability for Python that says when it does not know.
 
 *Your SCA scanner tells you a CVE exists in a dependency. ReachLM tells you whether your code can actually reach it.*
 
@@ -131,7 +131,7 @@ error class this system treats as unacceptable.
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-uv run pytest                       # 361 tests collected (360 offline + 1 live-LLM opt-in)
+uv run pytest                       # 374 tests collected (373 offline + 1 live-LLM opt-in)
 uv run reachlm scan path/to/repo    # scan a repo's dependencies with Tier 1 + Tier 3 (Tier 2 is not enabled from CLI)
 ```
 
@@ -171,7 +171,7 @@ Primary static-tier test suite: `tests/test_adversarial_corpus.py` (**175 LIVE**
 | Original commit `964ee5c` (preprint v1) | **144 / 175** (82.3%) | 16 / 15 / 144 | 32 / 34 | 63 / 209 |
 | Current Tier 1 (`phase1-honest-static`) | **0 / 175** (0.0%) | 30 / 145 / 0 | **34 / 34** | **209 / 209** |
 
-> **Important caveat:** These programs are **synthetic, written by Claude, and mostly used during development**, so `0/175` after fixes is **not a real-world error rate**. On the last batch of **20 unseen programs** evaluated prior to Part A's external-object rule fix, there was **1 miss** (`finalizer_ctx`, `1/20`). See [docs/CORRECTIONS.md](docs/CORRECTIONS.md) for what failed in preprint v1 (`964ee5c`), [benchmarks/corpus-report.md](benchmarks/corpus-report.md), [docs/PROGRESS.md](docs/PROGRESS.md), and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+> **Important caveat:** These programs are **synthetic, written by Claude, and mostly used during development**, so `0/175` after fixes is **not a real-world error rate**. On the last batch of **20 unseen programs** evaluated prior to Part A's external-object rule fix, there was **1 miss** (`finalizer_ctx`, `1/20`). A later set of **10 new programs** that hand objects to library code (`tests/test_no_false_dismissal_round5.py`, `10` LIVE + `2` DEAD) had **4 misses** on first run; these were then fixed (now `0/10` LIVE misses, `2/2` DEAD dismissed). **New patterns may still be missed.** See [docs/CORRECTIONS.md](docs/CORRECTIONS.md) for what failed in preprint v1 (`964ee5c`), [benchmarks/corpus-report.md](benchmarks/corpus-report.md), [docs/PROGRESS.md](docs/PROGRESS.md), and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ### Harness demonstration (`N=4` real-package cases)
 
@@ -242,7 +242,7 @@ extension/            # VS Code review UI (TypeScript, pure-core + thin vscode s
 benchmarks/           # CVE reachability cases (N=4) + saved corpus evaluation JSON/reports
 scripts/              # offline evaluation/reproduction helpers (`eval_corpus.py`)
 docs/                 # CORRECTIONS.md, LIMITATIONS.md, PROGRESS.md
-tests/                # offline, deterministic pytest suite (includes 209-case corpus & rounds 1-4)
+tests/                # offline, deterministic pytest suite (includes 209-case corpus & rounds 1-5)
 ```
 
 ## Scope

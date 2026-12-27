@@ -241,5 +241,51 @@
       "dead_two_mod": "unreachable"
     }
   },
+  "round5": {
+    "label": "round5",
+    "python": "3.13.12",
+    "total_programs": 12,
+    "passed": 12,
+    "live": {
+      "total": 10,
+      "verdicts": {
+        "reachable": 0,
+        "unresolved": 10,
+        "unreachable": 0
+      },
+      "statuses": {
+        "needs_review": 10
+      },
+      "misses": [],
+      "per_case": {
+        "closing_nested": "unresolved",
+        "csv_writer_file": "unresolved",
+        "print_file": "unresolved",
+        "stdout_swap": "unresolved",
+        "redirect": "unresolved",
+        "json_dump_fp": "unresolved",
+        "pickle_file": "unresolved",
+        "obj_in_list_ext": "unresolved",
+        "obj_from_attr": "unresolved",
+        "param_to_ext": "unresolved"
+      }
+    },
+    "dead": {
+      "total": 2,
+      "verdicts": {
+        "reachable": 0,
+        "unresolved": 0,
+        "unreachable": 2
+      },
+      "statuses": {
+        "confirmed_unreachable": 2
+      },
+      "misses": [],
+      "per_case": {
+        "dead_obj_other_method": "unreachable",
+        "dead_print": "unreachable"
+      }
+    }
+  },
   "platform": "macOS-26.6.1-arm64-arm-64bit-Mach-O"
 }

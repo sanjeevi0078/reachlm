@@ -18,8 +18,9 @@ symbol = "yaml.load"
 source_module = "yaml"
 
 [exploit]
-epss = 0.42
-in_kev = true
+epss = 0.0469
+epss_date = "2026-12-26"
+in_kev = false
 cvss_score = 9.8
 
 [static]
