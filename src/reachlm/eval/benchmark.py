@@ -43,9 +43,9 @@ class BenchmarkCase:
 
 
 def _load_toml(path: Path) -> dict:
-    import tomllib
+    from reachlm.compat import loads_toml
 
-    return tomllib.loads(path.read_text(encoding="utf-8"))
+    return loads_toml(path.read_text(encoding="utf-8"))
 
 
 def load_case(case_dir: Path) -> BenchmarkCase:

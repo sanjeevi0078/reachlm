@@ -80,18 +80,9 @@ parse_pip_freeze = parse_requirements
 
 def parse_poetry_lock(text: str, source: str = "poetry.lock") -> list[Dependency]:
     """Parse a poetry.lock TOML file's `[[package]]` tables."""
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
-        try:
-            import tomli as tomllib  # type: ignore
-        except ModuleNotFoundError as exc:  # pragma: no cover
-            raise RuntimeError(
-                "Parsing poetry.lock needs Python 3.11+ (tomllib) or the "
-                "'tomli' package installed."
-            ) from exc
+    from reachlm.compat import loads_toml
 
-    data = tomllib.loads(text)
+    data = loads_toml(text)
     deps: list[Dependency] = []
     seen: set[str] = set()
     for pkg in data.get("package", []):

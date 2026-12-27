@@ -19,3 +19,7 @@ benchmarks/*/.venv/
 .env
 .DS_Store
 .claude/
+
+# Prompts and local working plan (kept on disk)
+ReachLM_*Prompt.md
+docs/PLAN.md
