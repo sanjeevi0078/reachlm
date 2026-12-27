@@ -174,3 +174,56 @@ def test_test_and_docs_folders_excluded_by_default_and_included_with_cli_flag(
     }
     assert by_pkg_included["PyYAML"] == "reachable"
     assert by_pkg_included["requests"] == "reachable"
+
+
+def test_safety_net_stdlib_protocol_methods_and_dead_uninstantiated(tmp_path):
+    from reachlm.static.safety_net import _STDLIB_PROTOCOL_METHOD_NAMES
+
+    for expected in ("write", "read", "close", "flush", "run", "emit", "send", "handle", "update"):
+        assert expected in _STDLIB_PROTOCOL_METHOD_NAMES
+
+    # Instantiated repo class with stdlib protocol method `write` reaching sink -> not dismissed
+    p_live = tmp_path / "inst_write"
+    p_live.mkdir()
+    (p_live / "app.py").write_text(
+        "import yaml\n"
+        "class SinkWriter:\n"
+        "    def write(self, s):\n"
+        "        return yaml.load('a')\n"
+        "def mk():\n"
+        "    return SinkWriter()\n"
+        "def handle():\n"
+        "    return mk()\n"
+    )
+    f_live = _finding()
+    assert SafetyNet(p_live, extra_entrypoints=["app:handle"]).check_finding(f_live).verdict is StaticVerdict.UNRESOLVED
+
+    # Subclassed repo class with stdlib protocol method `flush` -> not dismissed
+    p_sub = tmp_path / "sub_flush"
+    p_sub.mkdir()
+    (p_sub / "app.py").write_text(
+        "import yaml\n"
+        "class Base:\n"
+        "    def flush(self):\n"
+        "        return yaml.load('a')\n"
+        "class Sub(Base):\n"
+        "    pass\n"
+        "def handle():\n"
+        "    return Sub()\n"
+    )
+    f_sub = _finding()
+    assert SafetyNet(p_sub, extra_entrypoints=["app:handle"]).check_finding(f_sub).verdict is StaticVerdict.UNRESOLVED
+
+    # Uninstantiated and unsubclassed dead class with `run` -> stays unreachable
+    p_dead = tmp_path / "uninstantiated_run"
+    p_dead.mkdir()
+    (p_dead / "app.py").write_text(
+        "import yaml\n"
+        "class UnusedRunner:\n"
+        "    def run(self):\n"
+        "        return yaml.load('a')\n"
+        "def handle():\n"
+        "    return 'ok'\n"
+    )
+    f_dead = _finding()
+    assert SafetyNet(p_dead, extra_entrypoints=["app:handle"]).check_finding(f_dead).verdict is StaticVerdict.UNREACHABLE

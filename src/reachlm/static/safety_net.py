@@ -9,7 +9,22 @@ BOTH the call graph and this safety net agree.
 from __future__ import annotations
 
 import ast
+import codecs
+import collections.abc
+import cmd
+import contextlib
+import html.parser
+import http.server
+import importlib.abc
+import io
+import json
+import logging
 import re
+import selectors
+import socketserver
+import threading
+import urllib.request
+import xml.sax.handler
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +32,65 @@ from typing import Optional
 
 from reachlm.compat import loads_toml
 from reachlm.models import Finding, StaticVerdict
+
+_STDLIB_BASE_CLASSES = (
+    io.IOBase,
+    io.RawIOBase,
+    io.BufferedIOBase,
+    io.TextIOBase,
+    collections.abc.Mapping,
+    collections.abc.MutableMapping,
+    collections.abc.Sequence,
+    collections.abc.MutableSequence,
+    collections.abc.Set,
+    collections.abc.MutableSet,
+    collections.abc.Awaitable,
+    collections.abc.Coroutine,
+    collections.abc.AsyncIterator,
+    collections.abc.AsyncGenerator,
+    collections.abc.Generator,
+    contextlib.AbstractContextManager,
+    contextlib.AbstractAsyncContextManager,
+    threading.Thread,
+    logging.Handler,
+    logging.Formatter,
+    logging.Filter,
+    http.server.BaseHTTPRequestHandler,
+    socketserver.BaseServer,
+    socketserver.BaseRequestHandler,
+    ast.NodeVisitor,
+    ast.NodeTransformer,
+    html.parser.HTMLParser,
+    xml.sax.handler.ContentHandler,
+    xml.sax.handler.ErrorHandler,
+    importlib.abc.Loader,
+    importlib.abc.MetaPathFinder,
+    importlib.abc.PathEntryFinder,
+    urllib.request.BaseHandler,
+    urllib.request.OpenerDirector,
+    cmd.Cmd,
+    codecs.Codec,
+    codecs.IncrementalEncoder,
+    codecs.IncrementalDecoder,
+    selectors.BaseSelector,
+    json.JSONEncoder,
+    json.JSONDecoder,
+)
+
+
+def _build_stdlib_protocol_method_names() -> frozenset[str]:
+    """Build common library-called method names from public methods of stdlib base classes."""
+    names: set[str] = set()
+    for base_cls in _STDLIB_BASE_CLASSES:
+        for attr_name in dir(base_cls):
+            if attr_name.startswith("_"):
+                continue
+            if callable(getattr(base_cls, attr_name, None)):
+                names.add(attr_name)
+    return frozenset(names)
+
+
+_STDLIB_PROTOCOL_METHOD_NAMES: frozenset[str] = _build_stdlib_protocol_method_names()
 
 _SKIP_DIRS = {".venv", "venv", "__pycache__", ".git", "node_modules", "build", "dist"}
 _TEST_DOCS_DIRS = {"test", "tests", "doc", "docs"}
@@ -173,6 +247,7 @@ class _ScopeInfo:
     is_entrypoint: bool = False
     is_test_or_docs: bool = False
     class_has_ext_base: bool = False
+    class_bases: list[str] = field(default_factory=list)
     class_methods: list[tuple[str, str]] = field(default_factory=list)
     mentions: dict[str, int] = field(default_factory=dict)
     bare_ident_mentions: dict[str, int] = field(default_factory=dict)
@@ -191,6 +266,8 @@ class _ScopeInfo:
     # Repo class/instance args passed to non-builtin calls: (callee_head_or_full, is_external_hint, arg_cls_or_var_names)
     obj_arg_calls: list[tuple[str, bool, list[str]]] = field(default_factory=list)
     ctor_vars: dict[str, set[str]] = field(default_factory=dict)
+    # Dotted names instantiated (`C(...)`) or subclassed (`class Sub(C):`) inside this scope
+    instantiated_or_subclassed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -365,6 +442,8 @@ class _OwnScanner(ast.NodeVisitor):
         self._call_func_ids.add(id(node.func))
         # Record potential repo objects (Class() or var) passed to external calls
         callee_dot = _dotted_name(node.func)
+        if callee_dot:
+            self.scope.instantiated_or_subclassed.append(callee_dot)
         _skip_obj_call_names = {
             "isinstance", "issubclass", "hasattr", "callable", "type", "id", "dir",
             "str", "bytes", "bytearray", "int", "float", "bool", "list", "dict",
@@ -661,6 +740,7 @@ class SafetyNet:
     ) -> _ScopeInfo:
         own: list[ast.AST] = [*decorators, *extra_exprs]
         registered_names: list[str] = []
+        subclassed_bases: list[str] = []
         has_main_guard = False
 
         def walk(body: list[ast.AST]) -> None:
@@ -712,6 +792,12 @@ class SafetyNet:
                         *[kw.value for kw in node.keywords],
                     ]
                     own.extend(c_header)
+                    c_bases: list[str] = []
+                    for b in node.bases:
+                        bdot = _dotted_name(b)
+                        if bdot and bdot != "object":
+                            c_bases.append(bdot)
+                            subclassed_bases.append(bdot)
                     c_info = _ScopeInfo(
                         key=c_key,
                         module=meta.name,
@@ -722,6 +808,7 @@ class SafetyNet:
                         is_class=True,
                         is_test_or_docs=meta.is_test_or_docs,
                         class_has_ext_base=ext,
+                        class_bases=c_bases,
                     )
                     self._build_scope(
                         nodes=list(node.body),
@@ -791,6 +878,8 @@ class SafetyNet:
         for rn in registered_names:
             if rn not in scope.mentions:
                 scope.mentions[rn] = lineno
+        if subclassed_bases:
+            scope.instantiated_or_subclassed.extend(subclassed_bases)
 
         # Register in SafetyNet tables
         self._scopes[scope.key] = scope
@@ -893,6 +982,43 @@ class SafetyNet:
                         todo.append(mk)
 
         seen: set[str] = set()
+        protocol_classes: set[str] = set()
+
+        def _resolve_class_scopes(cur_mod: str, cname: str) -> list[_ScopeInfo]:
+            out: list[_ScopeInfo] = []
+            cmeta = self._modules.get(cur_mod)
+            if (cur_mod, cname) in self._classes_by_mod_name:
+                out.append(self._classes_by_mod_name[(cur_mod, cname)])
+            elif "." in cname:
+                head, _, tail = cname.partition(".")
+                tmod = self._resolve_bare_to_internal_module(cur_mod, head)
+                if tmod and (tmod, tail) in self._classes_by_mod_name:
+                    out.append(self._classes_by_mod_name[(tmod, tail)])
+            elif cmeta and cname in cmeta.imports and cmeta.imports[cname][0] == "symbol":
+                tmod, _, tsym = cmeta.imports[cname][1].rpartition(".")
+                if (tmod, tsym) in self._classes_by_mod_name:
+                    out.append(self._classes_by_mod_name[(tmod, tsym)])
+            elif cname in self._classes_by_short:
+                out.extend(self._classes_by_short[cname])
+            return out
+
+        def _activate_protocol_class(cobj: _ScopeInfo) -> None:
+            cls_todo = deque([cobj])
+            while cls_todo:
+                cur_c = cls_todo.popleft()
+                if cur_c.key in protocol_classes:
+                    continue
+                protocol_classes.add(cur_c.key)
+                if cur_c.key not in seen:
+                    todo.append(cur_c.key)
+                for m_name, m_key in cur_c.class_methods:
+                    if m_name in _STDLIB_PROTOCOL_METHOD_NAMES and m_key not in seen:
+                        todo.append(m_key)
+                for base_name in cur_c.class_bases:
+                    for parent_c in _resolve_class_scopes(cur_c.module, base_name):
+                        if parent_c.key not in protocol_classes:
+                            cls_todo.append(parent_c)
+
         while todo:
             k = todo.popleft()
             if k in seen:
@@ -938,6 +1064,12 @@ class SafetyNet:
                             todo.append(m_key)
                     elif sc.class_has_ext_base and m_key not in seen:
                         todo.append(m_key)
+
+            # 4b. If reachable code instantiates or subclasses a repo class, stdlib-protocol method names
+            #     become candidate targets (e.g., write, read, close, flush, run, emit, send, handle, update).
+            for cname in sc.instantiated_or_subclassed:
+                for cobj in _resolve_class_scopes(sc.module, cname):
+                    _activate_protocol_class(cobj)
 
             # 5. If a repo module or class is itself passed/used as a bare value (`vars(plug)`, `getmembers(T)`),
             #    or a repo object is passed to an external call (`closing(C())`), add ALL its members!
