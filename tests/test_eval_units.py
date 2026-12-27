@@ -112,6 +112,10 @@ def test_metrics_counts_incomplete():
     assert m.incomplete == 1
     assert m.tp == 1
 
+    all_inc = evaluate("x", [(None, True), (None, False)], raw_total=2)
+    assert all_inc.incomplete == 2
+    assert all_inc.alert_reduction is None
+
 
 # --- calibration -------------------------------------------------------------
 

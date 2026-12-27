@@ -29,6 +29,7 @@ class BenchmarkCase:
     epss: float | None
     in_kev: bool
     cvss_score: float | None
+    epss_date: str | None = None
     # static + execution
     entrypoints: list[str] = field(default_factory=list)
     trigger_module: str = "trigger"
@@ -43,9 +44,9 @@ class BenchmarkCase:
 
 
 def _load_toml(path: Path) -> dict:
-    import tomllib
+    from reachlm.compat import loads_toml
 
-    return tomllib.loads(path.read_text(encoding="utf-8"))
+    return loads_toml(path.read_text(encoding="utf-8"))
 
 
 def load_case(case_dir: Path) -> BenchmarkCase:
@@ -73,6 +74,7 @@ def load_case(case_dir: Path) -> BenchmarkCase:
         epss=exploit.get("epss"),
         in_kev=exploit.get("in_kev", False),
         cvss_score=exploit.get("cvss_score"),
+        epss_date=exploit.get("epss_date"),
         entrypoints=static.get("entrypoints", []),
         trigger_module=trigger.get("module", "trigger"),
         python=c.get("python", "3.13"),

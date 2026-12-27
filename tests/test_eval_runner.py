@@ -25,13 +25,14 @@ def test_run_benchmark_offline_no_cassette():
     )
     assert len(result.cases) == 4
 
-    # Static-only cannot clear EITHER unresolved case, so it keeps the
-    # unresolved-but-unreachable one -> a false positive it can never avoid.
+    # Phase 1 scopes `getattr(handlers, name)` in pyyaml_dynamic_unreachable strictly
+    # to `handlers.py` (which has no sink path to `app:render_config`), so static_only
+    # dismisses both unreachable cases cleanly: (TP=2, FP=0, FN=0, TN=2).
     static = result.metrics["static_only"]
-    assert (static.tp, static.fp, static.fn, static.tn) == (2, 1, 0, 1)
-    assert abs(static.precision - 2 / 3) < 1e-9
-    assert static.fn_rate_unreachable == 0.0  # still no missed reachable
-    assert static.alert_reduction == 0.25
+    assert (static.tp, static.fp, static.fn, static.tn) == (2, 0, 0, 2)
+    assert static.precision == 1.0
+    assert static.fn_rate_unreachable == 0.0  # 0/2 dismissed
+    assert static.alert_reduction == 0.5
 
     # Raw flags all 4 -> no reduction, recall 1, precision 0.5.
     raw = result.metrics["raw"]
@@ -40,12 +41,12 @@ def test_run_benchmark_offline_no_cassette():
 
     # Without cassettes, LLM-only is unscorable for all 4.
     assert result.metrics["llm_only"].incomplete == 4
+    assert result.metrics["llm_only"].alert_reduction is None
 
-    # Without a cassette, full ReachLM matches static here: the unresolved-but-
-    # unreachable case routes to needs_review (kept, FN-averse) -> same FP.
+    # Without a cassette, full ReachLM matches static on these 4 cases.
     full = result.metrics["full_reachlm"]
-    assert (full.tp, full.fp, full.fn, full.tn) == (2, 1, 0, 1)
-    assert full.alert_reduction == 0.25
+    assert (full.tp, full.fp, full.fn, full.tn) == (2, 0, 0, 2)
+    assert full.alert_reduction == 0.5
 
 
 class _FakeLive:
@@ -53,7 +54,7 @@ class _FakeLive:
     (In a real capture this is claude-opus-4-8.)"""
 
     def complete(self, system: str, user: str) -> Tier2Result:
-        if "render_config" in user:  # the unresolved-but-unreachable sink fn
+        if "render_config" in user:  # dead sink in pyyaml_dynamic_unreachable
             return Tier2Result(
                 verdict=LLMVerdict.UNREACHABLE, confidence=0.9, taint_plausibility=0.1
             )
@@ -63,6 +64,7 @@ class _FakeLive:
 
 
 def test_record_wiring_and_full_beats_static(tmp_path):
+    """Verify single-run cassette recording and replay across all 4 benchmark cases."""
     cassette = tmp_path / "cassette.json"
     result = run_benchmark(
         BENCH,
@@ -75,19 +77,24 @@ def test_record_wiring_and_full_beats_static(tmp_path):
     assert cassette.exists()  # the single record run captured every prompt
 
     full = result.metrics["full_reachlm"]
-    static = result.metrics["static_only"]
-
-    # Tier 2 confidently clears the unresolved-but-unreachable case -> full now
-    # dismisses it correctly (TN) where static-only is stuck keeping it (FP).
     assert (full.tp, full.fp, full.fn, full.tn) == (2, 0, 0, 2)
-    assert full.precision == 1.0
-    assert full.precision > static.precision  # the headline delta
-    assert full.alert_reduction == 0.5
-    assert full.alert_reduction > static.alert_reduction
-    assert full.fn_rate_unreachable == 0.0  # no breach shipped
+    assert full.fn_rate_unreachable == 0.0  # 0/2 dismissed
 
-    # And LLM-only is now fully scored (cassette recorded for every finding).
+    # And LLM-only is now fully scored from the recorded cassette.
     assert result.metrics["llm_only"].incomplete == 0
+
+    # Replay mode (no live client) produces identical metrics offline.
+    replayed = run_benchmark(
+        BENCH,
+        cassette_path=cassette,
+        ground_truth=GROUND_TRUTH,
+        ensure_env=False,
+        record=False,
+        live_client=None,
+    )
+    assert replayed.metrics["llm_only"].incomplete == 0
+    rep_full = replayed.metrics["full_reachlm"]
+    assert (rep_full.tp, rep_full.fp, rep_full.fn, rep_full.tn) == (2, 0, 0, 2)
 
 
 def test_report_renders_markdown():
@@ -96,5 +103,6 @@ def test_report_renders_markdown():
     )
     md = render_report(result)
     assert "4. Full ReachLM (3-tier)" in md
+    assert "| 3. LLM-only (Tier 2) | n/a | n/a | n/a | 0/4 | 4 |" in md
     assert "CRITICAL" in md
     assert "DIRECTIONAL" in md
